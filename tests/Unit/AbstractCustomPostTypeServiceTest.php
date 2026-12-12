@@ -271,6 +271,21 @@ final class AbstractCustomPostTypeServiceTest extends TestCase
             $this->assertStringNotContainsString('a.b+c', $pattern);
         }
     }
+
+    // --- D4 (constat 8): resolveDiscoveryPaths() used to read $this->manager with no guard -----
+
+    public function testResolveDiscoveryPathsThrowsAnExplicitExceptionWhenNoManagerIsSet(): void
+    {
+        $service = new TestableCustomPostTypeService();
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(
+            'CustomPostTypeService requires a manager to discover its post types. '
+            . 'Call setManager() before autoload(), or register the service on "wwp.abstract_manager.run" as init.php does.'
+        );
+
+        $service->exposeResolveDiscoveryPaths();
+    }
 }
 
 final class TestableCustomPostTypeService extends AbstractCustomPostTypeService
@@ -292,6 +307,11 @@ final class TestableCustomPostTypeService extends AbstractCustomPostTypeService
     public function exposeGetArchiveRewriteSlugs(array $cptOpts, CustomPostTypeInterface $customPostType): array
     {
         return $this->getArchiveRewriteSlugs($cptOpts, $customPostType);
+    }
+
+    public function exposeResolveDiscoveryPaths(array $discoveryPaths = []): array
+    {
+        return $this->resolveDiscoveryPaths($discoveryPaths);
     }
 }
 

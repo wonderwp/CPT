@@ -7,6 +7,7 @@
 - Fixed the public controller's list pagination: page 1 loaded every published post of the type instead of one page, and a huge `pageno` crashed with a fatal error (CPT-003).
 - The public controller's list now enforces a security floor on criteria coming from a project's filter service: only public post statuses and viewable post types, no pagination override (CPT-004).
 - The public controller now reads the `filter` manager service under its declared name (it previously read `filters` and silently never found it); `filters` is still accepted as a fallback.
+- `resolveDiscoveryPaths()` now throws a `\LogicException` naming the problem when discovery runs on a service with no manager, instead of a fatal error on `null->getConfig()`.
 - Documented the public controller's views security contract: shortcode attributes and posts are untrusted, unescaped input.
 - `init.php` and the test scripts under `tests/` no longer execute when requested directly over HTTP or outside the CLI (CPT-007).
 - Declared `wonderwp/plugin-skeleton`, `wonderwp/repository`, `wonderwp/http-foundation`, `wonderwp/dependency-injection`, `wonderwp/form` and `wonderwp/functions` as dependencies: the package previously only installed correctly alongside the full framework (D5, CPT-008).
