@@ -8,8 +8,10 @@ use WonderWp\Component\Repository\PostRepository;
 use WonderWp\Component\Service\ServiceInterface;
 
 /**
- * @deprecated
- * Will be removed in next major version because it's too opinionated
+ * @deprecated Kept for existing CPT plugins (wwp-download, wwp-actu, wwp-event), will be removed
+ * in a future major version. For new CPT plugins, do not build a custom PHP controller at all —
+ * use WordPress's native Query Loop (the Query Loop block, or a template's native query loop) to
+ * display your CPT's content.
  */
 class CustomPostTypePublicController extends AbstractPluginFrontendController
 {
