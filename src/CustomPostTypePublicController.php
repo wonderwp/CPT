@@ -67,6 +67,7 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
             }
         }
         $criterias = !empty($filterService) ? $filterService->prepareCriterias($request->request->all(), $attributes) : [];
+        $criterias = $this->enforceListCriteriaFloor(is_array($criterias) ? $criterias : []);
 
         /** @var PostRepository $repository */
         $repository = $this->manager->getService(ServiceInterface::REPOSITORY_SERVICE_NAME);
@@ -86,6 +87,54 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
     protected function filterViewParams($viewParams)
     {
         return $viewParams;
+    }
+
+    /**
+     * Criteria derived from request data or shortcode attributes must never widen visibility or
+     * pagination beyond what this controller itself grants. Override to allow more explicitly.
+     */
+    protected function enforceListCriteriaFloor(array $criterias): array
+    {
+        // Pagination is owned by the controller.
+        unset(
+            $criterias['posts_per_page'],
+            $criterias['numberposts'],
+            $criterias['nopaging'],
+            $criterias['offset'],
+            $criterias['paged'],
+            $criterias['perm'],
+            $criterias['include']
+        );
+
+        // Only publicly viewable post types; otherwise the repository applies its own default.
+        if (isset($criterias['post_type'])) {
+            $types = array_values(array_filter(
+                (array) $criterias['post_type'],
+                static fn ($type) => is_string($type) && is_post_type_viewable($type)
+            ));
+            if (empty($types)) {
+                unset($criterias['post_type']);
+            } else {
+                $criterias['post_type'] = $types;
+            }
+        }
+
+        // Only public statuses. A requested status WordPress doesn't even register (a typo, or
+        // the WP_Query keyword "any") is dropped rather than forced to "publish": the repository's
+        // own default already resolves to "publish" once the key is absent.
+        if (isset($criterias['post_status'])) {
+            $requested = (array) $criterias['post_status'];
+            $known     = array_intersect($requested, get_post_stati());
+
+            if (empty($known)) {
+                unset($criterias['post_status']);
+            } else {
+                $statuses = array_values(array_intersect($known, get_post_stati(['public' => true])));
+                $criterias['post_status'] = $statuses ?: ['publish'];
+            }
+        }
+
+        return $criterias;
     }
 
     /**
