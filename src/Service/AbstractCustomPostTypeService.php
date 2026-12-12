@@ -19,8 +19,7 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
     /** @var CustomPostTypeInterface[] */
     protected $customPostTypes = [];
 
-    /** @var array<class-string, bool> */
-    private static array $rewriteRulesPatchFiltersRegistered = [];
+    private bool $rewriteRulesPatchFilterRegistered = false;
 
     //========================================================================================================//
     // Getters and Setters
@@ -113,14 +112,12 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
 
     protected function registerRewriteRulesPatchFilter(): void
     {
-        $serviceClass = static::class;
-
-        if (!empty(self::$rewriteRulesPatchFiltersRegistered[$serviceClass])) {
+        if ($this->rewriteRulesPatchFilterRegistered) {
             return;
         }
 
         add_filter('rewrite_rules_array', [$this, 'patchRewriteRulesArray']);
-        self::$rewriteRulesPatchFiltersRegistered[$serviceClass] = true;
+        $this->rewriteRulesPatchFilterRegistered = true;
     }
 
     public function patchRewriteRulesArray(array $rules): array
@@ -160,11 +157,13 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
         $rules = [];
 
         foreach ($rewriteSlugs as $slug) {
-            $rules[$slug . '/([^/]+)/page/?([0-9]{1,})/?$'] = 'index.php?' . $customPostType->getKey() . '=$matches[1]&paged=$matches[2]';
+            $quotedSlug = preg_quote(sanitize_title($slug), '#');
 
-            $singlePostPattern = $slug . '/([^/]+)(?:/([0-9]+))?/?$';
+            $rules[$quotedSlug . '/([^/]+)/page/?([0-9]{1,})/?$'] = 'index.php?' . $customPostType->getKey() . '=$matches[1]&paged=$matches[2]';
+
+            $singlePostPattern = $quotedSlug . '/([^/]+)(?:/([0-9]+))?/?$';
             if ($this->isArchiveRewriteSlug($slug, $archiveSlugs)) {
-                $singlePostPattern = $slug . '/(?!' . $reservedSlugPattern . ')([^/]+)(?:/([0-9]+))?/?$';
+                $singlePostPattern = $quotedSlug . '/(?!' . $reservedSlugPattern . ')([^/]+)(?:/([0-9]+))?/?$';
             }
 
             $rules[$singlePostPattern] = 'index.php?' . $customPostType->getKey() . '=$matches[1]&page=$matches[2]';
@@ -267,6 +266,12 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
 
             if (!empty($cptOpts['rewrite']['slug'])) {
                 $slugs[] = sanitize_title($cptOpts['rewrite']['slug']);
+            }
+
+            if (empty($slugs)) {
+                // has_archive === true with no custom slug: WordPress itself defaults the
+                // archive slug to the post type key.
+                $slugs[] = sanitize_title($customPostType->getKey());
             }
         }
 
