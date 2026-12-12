@@ -19,11 +19,22 @@ trait HasLabels
     }
 
     /** @inheritDoc */
+    public static function provideLabels(): array
+    {
+        // Override this method in the using class to define the labels for the post type.
+        return static::getLabels();
+    }
+
+    /**
+     * @deprecated Use provideLabels() instead; this alias will be removed in a future major version.
+     */
     public static function withLabels(): array
     {
-        //Override this method to define the labels for the post type
-        static::$labels = [];
+        trigger_error(
+            sprintf('Method %s::withLabels() is deprecated. Use provideLabels() instead.', static::class),
+            E_USER_DEPRECATED
+        );
 
-        return static::getLabels();
+        return static::provideLabels();
     }
 }
