@@ -67,7 +67,7 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
 
         $posts = !empty($repository) ? $repository->findBy($criterias, null, ($page * $perPage) - $perPage, $perPage) : [];
 
-        $view = !empty($attributes['vue']) ? $attributes['vue'] : 'list';
+        $view = $this->resolveViewName($attributes, 'list');
 
         $viewParams = [
             'posts'      => $posts,
@@ -98,12 +98,33 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
             global $post;
         }
 
-        $view = !empty($attributes['vue']) ? $attributes['vue'] : 'detail';
+        $view = $this->resolveViewName($attributes, 'detail');
 
         $viewParams = [
             'post' => $post,
         ];
 
         return $this->renderView($view, $viewParams);
+    }
+
+    /**
+     * Returns a view name that is safe to hand to renderView().
+     *
+     * The "vue" attribute comes from shortcode attributes, i.e. from any user able to edit a post
+     * (Contributors included). Only [A-Za-z0-9_-] segments separated by "/" are accepted: no "..",
+     * no ".", no absolute path, no trailing control character. A rejected value falls back to the
+     * default view instead of raising an error, to avoid revealing anything about the rejection.
+     */
+    protected function resolveViewName(array $attributes, string $default): string
+    {
+        $view = $attributes['vue'] ?? '';
+        if (!is_string($view) || $view === '') {
+            return $default;
+        }
+        if (!preg_match('#^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z#', $view)) {
+            return $default;
+        }
+
+        return $view;
     }
 }

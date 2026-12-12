@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WonderWp\Component\CPT\Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+use WonderWp\Component\CPT\CustomPostTypePublicController;
+use WonderWp\Component\Service\ServiceInterface;
+
+/**
+ * Minimal request double: only what the controller reads (query via get(), POST body via ->request->all()).
+ */
+final class SpyRequest
+{
+    public SpyParameterBag $request;
+
+    public function __construct(private array $query = [], array $post = [])
+    {
+        $this->request = new SpyParameterBag($post);
+    }
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $this->query[$key] ?? $default;
+    }
+}
+
+final class SpyParameterBag
+{
+    public function __construct(private array $data)
+    {
+    }
+
+    public function all(): array
+    {
+        return $this->data;
+    }
+}
+
+/**
+ * Repository double: captures the arguments findBy() was called with, returns a fixed result.
+ */
+final class SpyPostRepository
+{
+    /** @var array<int, array{criteria: array, orderBy: ?array, limit: ?int, offset: ?int}> */
+    public array $findByCalls = [];
+
+    public function __construct(private array $posts = [])
+    {
+    }
+
+    public function findBy(array $criteria, ?array $orderBy = null, ?int $limit = null, ?int $offset = null): array
+    {
+        $this->findByCalls[] = ['criteria' => $criteria, 'orderBy' => $orderBy, 'limit' => $limit, 'offset' => $offset];
+
+        return $this->posts;
+    }
+}
+
+/**
+ * Manager double exposing only what the controller reads: config values and services.
+ */
+final class SpyManager
+{
+    public function __construct(
+        private array $config = [],
+        private array $services = []
+    ) {
+    }
+
+    public function getConfig(string $key, mixed $default = null): mixed
+    {
+        return $this->config[$key] ?? $default;
+    }
+
+    public function getService(string $serviceType): mixed
+    {
+        if (!array_key_exists($serviceType, $this->services)) {
+            throw new \WonderWp\Component\PluginSkeleton\Exception\ServiceNotFoundException(
+                $serviceType,
+                sprintf("Service '%s' not found", $serviceType)
+            );
+        }
+
+        return $this->services[$serviceType];
+    }
+}
+
+/**
+ * Test double: bypasses the real constructor (no Container/Request singleton needed)
+ * and spies on renderView() instead of actually including a view file.
+ */
+final class SpyCustomPostTypePublicController extends CustomPostTypePublicController
+{
+    /** @var array<int, array{view: string, params: array}> */
+    public array $renderViewCalls = [];
+
+    public function __construct($manager, $request)
+    {
+        $this->manager = $manager;
+        $this->request = $request;
+    }
+
+    public function renderView($viewName, array $params = [])
+    {
+        $this->renderViewCalls[] = ['view' => $viewName, 'params' => $params];
+
+        return '';
+    }
+}
+
+final class CustomPostTypePublicControllerTest extends TestCase
+{
+    private function makeRequest(array $query = [], array $post = []): SpyRequest
+    {
+        return new SpyRequest($query, $post);
+    }
+
+    private function makeManager(array $config = [], ?SpyPostRepository $repository = null): SpyManager
+    {
+        return new SpyManager($config, [
+            ServiceInterface::REPOSITORY_SERVICE_NAME => $repository ?? new SpyPostRepository(),
+        ]);
+    }
+
+    // --- CPT-001: path traversal via the "vue" shortcode attribute ---------------------------
+
+    public function testDetailActionRejectsPathTraversalInVueAttribute(): void
+    {
+        $controller = new SpyCustomPostTypePublicController(new SpyManager(), $this->makeRequest());
+
+        $controller->detailAction(['vue' => '../../../../../wp-config']);
+
+        self::assertSame('detail', $controller->renderViewCalls[0]['view']);
+    }
+
+    public function testListActionRejectsAbsolutePathInVueAttribute(): void
+    {
+        $controller = new SpyCustomPostTypePublicController($this->makeManager(), $this->makeRequest());
+
+        $controller->listAction(['vue' => '/etc/passwd']);
+
+        self::assertSame('list', $controller->renderViewCalls[0]['view']);
+    }
+
+    public function testListActionRejectsBackslashTraversalInVueAttribute(): void
+    {
+        $controller = new SpyCustomPostTypePublicController($this->makeManager(), $this->makeRequest());
+
+        $controller->listAction(['vue' => "..\\x"]);
+
+        self::assertSame('list', $controller->renderViewCalls[0]['view']);
+    }
+
+    public function testListActionRejectsTrailingNewlineInVueAttribute(): void
+    {
+        $controller = new SpyCustomPostTypePublicController($this->makeManager(), $this->makeRequest());
+
+        $controller->listAction(['vue' => "list\n"]);
+
+        self::assertSame('list', $controller->renderViewCalls[0]['view']);
+    }
+
+    public function testListActionAcceptsNestedViewName(): void
+    {
+        $controller = new SpyCustomPostTypePublicController($this->makeManager(), $this->makeRequest());
+
+        $controller->listAction(['vue' => 'cards/compact']);
+
+        self::assertSame('cards/compact', $controller->renderViewCalls[0]['view']);
+    }
+}
