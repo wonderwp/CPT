@@ -60,6 +60,21 @@ final class SpyPostRepository
 }
 
 /**
+ * Filter service double: returns fixed criteria regardless of what it was passed.
+ */
+final class SpyFilterService
+{
+    public function __construct(private array $criterias)
+    {
+    }
+
+    public function prepareCriterias(array $postData, array $attributes): array
+    {
+        return $this->criterias;
+    }
+}
+
+/**
  * Manager double exposing only what the controller reads: config values and services.
  */
 final class SpyManager
@@ -176,8 +191,11 @@ final class CustomPostTypePublicControllerTest extends TestCase
 
     protected function setUp(): void
     {
-        $GLOBALS['wwp_test_posts']            = [];
-        $GLOBALS['wwp_test_current_user_caps'] = [];
+        $GLOBALS['wwp_test_posts']              = [];
+        $GLOBALS['wwp_test_current_user_caps']  = [];
+        $GLOBALS['wwp_test_post_stati']          = ['publish' => 'publish'];
+        $GLOBALS['wwp_test_public_post_stati']   = ['publish' => 'publish'];
+        $GLOBALS['wwp_test_viewable_post_types'] = [];
     }
 
     public function testDetailActionHidesUnreadableDraftFromAnonymousVisitor(): void
@@ -266,5 +284,102 @@ final class CustomPostTypePublicControllerTest extends TestCase
         $controller->listAction([]);
 
         self::assertIsInt($repository->findByCalls[0]['offset']);
+    }
+
+    // --- Constat 16: listAction() reads the filter service under the wrong name ----------------
+
+    public function testListActionReadsTheFilterServiceUnderItsDeclaredName(): void
+    {
+        $repository = new SpyPostRepository();
+        $filter     = new SpyFilterService(['s' => 'hello']);
+        $manager    = new SpyManager([], [
+            ServiceInterface::FILTER_SERVICE_NAME     => $filter,
+            ServiceInterface::REPOSITORY_SERVICE_NAME => $repository,
+        ]);
+        $controller = new SpyCustomPostTypePublicController($manager, $this->makeRequest());
+
+        $controller->listAction([]);
+
+        self::assertSame(['s' => 'hello'], $repository->findByCalls[0]['criteria']);
+    }
+
+    public function testListActionStillAcceptsAFilterServiceRegisteredUnderTheLegacyPluralName(): void
+    {
+        $repository = new SpyPostRepository();
+        $filter     = new SpyFilterService(['s' => 'legacy']);
+        $manager    = new SpyManager([], [
+            'filters'                                  => $filter,
+            ServiceInterface::REPOSITORY_SERVICE_NAME => $repository,
+        ]);
+        $controller = new SpyCustomPostTypePublicController($manager, $this->makeRequest());
+
+        $controller->listAction([]);
+
+        self::assertSame(['s' => 'legacy'], $repository->findByCalls[0]['criteria']);
+    }
+
+    // --- CPT-004: request-derived criteria reach get_posts() with no security floor ------------
+
+    private function makeManagerWithFilter(SpyFilterService $filterService, SpyPostRepository $repository): SpyManager
+    {
+        return new SpyManager([], [
+            'filter'                                      => $filterService,
+            ServiceInterface::REPOSITORY_SERVICE_NAME     => $repository,
+        ]);
+    }
+
+    public function testListActionFloorsNonPublicCriteriaFromTheFilterService(): void
+    {
+        $GLOBALS['wwp_test_post_stati']        = ['publish' => 'publish', 'draft' => 'draft', 'private' => 'private'];
+        $GLOBALS['wwp_test_public_post_stati'] = ['publish' => 'publish'];
+        $GLOBALS['wwp_test_viewable_post_types'] = ['post'];
+
+        $repository = new SpyPostRepository();
+        $filter     = new SpyFilterService([
+            'post_status'    => ['draft', 'publish'],
+            'posts_per_page' => -1,
+            'post_type'      => 'any',
+            'meta_query'     => [['key' => 'featured', 'value' => '1']],
+        ]);
+        $controller = new SpyCustomPostTypePublicController($this->makeManagerWithFilter($filter, $repository), $this->makeRequest());
+
+        $controller->listAction([]);
+
+        $criteria = $repository->findByCalls[0]['criteria'];
+        self::assertSame(['publish'], $criteria['post_status']);
+        self::assertArrayNotHasKey('posts_per_page', $criteria);
+        self::assertArrayNotHasKey('post_type', $criteria);
+        self::assertSame([['key' => 'featured', 'value' => '1']], $criteria['meta_query']);
+    }
+
+    public function testListActionRemovesAnUnregisteredPostStatusInsteadOfForcingOne(): void
+    {
+        $GLOBALS['wwp_test_post_stati']        = ['publish' => 'publish', 'draft' => 'draft'];
+        $GLOBALS['wwp_test_public_post_stati'] = ['publish' => 'publish'];
+
+        $repository = new SpyPostRepository();
+        // "any" is a WP_Query keyword, not a status WordPress actually registers.
+        $filter     = new SpyFilterService(['post_status' => 'any']);
+        $controller = new SpyCustomPostTypePublicController($this->makeManagerWithFilter($filter, $repository), $this->makeRequest());
+
+        $controller->listAction([]);
+
+        self::assertArrayNotHasKey('post_status', $repository->findByCalls[0]['criteria']);
+    }
+
+    public function testListActionRemovesIncludeAndNopagingSoThePageLimitStillApplies(): void
+    {
+        $repository = new SpyPostRepository();
+        $filter     = new SpyFilterService([
+            'include'  => [1, 2, 3],
+            'nopaging' => true,
+        ]);
+        $controller = new SpyCustomPostTypePublicController($this->makeManagerWithFilter($filter, $repository), $this->makeRequest());
+
+        $controller->listAction([]);
+
+        $criteria = $repository->findByCalls[0]['criteria'];
+        self::assertArrayNotHasKey('include', $criteria);
+        self::assertArrayNotHasKey('nopaging', $criteria);
     }
 }

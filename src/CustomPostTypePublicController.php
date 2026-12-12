@@ -57,11 +57,16 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
         $page    = min(max(1, (int) $request->get('pageno', 1)), $maxPage);
 
         try {
-            $filterService = $this->manager->getService('filters');
-            $criterias     = !empty($filterService) ? $filterService->prepareCriterias($request->request->all(), $attributes) : [];
+            $filterService = $this->manager->getService(ServiceInterface::FILTER_SERVICE_NAME);
         } catch (ServiceNotFoundException $e) {
-            $criterias = [];
+            try {
+                // Legacy name kept for projects that declared it under the plural form.
+                $filterService = $this->manager->getService('filters');
+            } catch (ServiceNotFoundException $e2) {
+                $filterService = null;
+            }
         }
+        $criterias = !empty($filterService) ? $filterService->prepareCriterias($request->request->all(), $attributes) : [];
 
         /** @var PostRepository $repository */
         $repository = $this->manager->getService(ServiceInterface::REPOSITORY_SERVICE_NAME);
