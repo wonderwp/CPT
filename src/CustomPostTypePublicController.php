@@ -52,8 +52,9 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
     public function listAction(array $attributes = [])
     {
         $request = $this->request;
-        $page    = (int)$request->get('pageno', 1);
-        $perPage = $this->manager->getConfig('per_page', 10);
+        $perPage = max(1, (int) $this->manager->getConfig('per_page', 10));
+        $maxPage = intdiv(PHP_INT_MAX, $perPage);
+        $page    = min(max(1, (int) $request->get('pageno', 1)), $maxPage);
 
         try {
             $filterService = $this->manager->getService('filters');
@@ -65,7 +66,7 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
         /** @var PostRepository $repository */
         $repository = $this->manager->getService(ServiceInterface::REPOSITORY_SERVICE_NAME);
 
-        $posts = !empty($repository) ? $repository->findBy($criterias, null, ($page * $perPage) - $perPage, $perPage) : [];
+        $posts = !empty($repository) ? $repository->findBy($criterias, null, $perPage, ($page - 1) * $perPage) : [];
 
         $view = $this->resolveViewName($attributes, 'list');
 

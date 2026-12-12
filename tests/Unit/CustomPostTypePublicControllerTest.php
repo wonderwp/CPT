@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WonderWp\Component\CPT\Tests\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use WonderWp\Component\CPT\CustomPostTypePublicController;
 use WonderWp\Component\Service\ServiceInterface;
@@ -225,5 +226,45 @@ final class CustomPostTypePublicControllerTest extends TestCase
         $controller->detailAction(['post' => '9']);
 
         self::assertSame(9, $controller->renderViewCalls[0]['params']['post']->ID);
+    }
+
+    // --- CPT-003: limit/offset swapped, unbounded pageno crashes with a TypeError --------------
+
+    #[DataProvider('pageNumberProvider')]
+    public function testListActionPassesLimitThenOffsetToTheRepository(string $pageno, int $expectedLimit, int $expectedOffset): void
+    {
+        $repository = new SpyPostRepository();
+        $controller = new SpyCustomPostTypePublicController(
+            $this->makeManager([], $repository),
+            $this->makeRequest(['pageno' => $pageno])
+        );
+
+        $controller->listAction([]);
+
+        self::assertSame($expectedLimit, $repository->findByCalls[0]['limit']);
+        self::assertSame($expectedOffset, $repository->findByCalls[0]['offset']);
+    }
+
+    public static function pageNumberProvider(): array
+    {
+        return [
+            'page 1'              => ['1', 10, 0],
+            'page 3'              => ['3', 10, 20],
+            'page 0 clamps to 1'  => ['0', 10, 0],
+            'negative page'       => ['-5', 10, 0],
+        ];
+    }
+
+    public function testListActionDoesNotCrashOnAHugePageNumber(): void
+    {
+        $repository = new SpyPostRepository();
+        $controller = new SpyCustomPostTypePublicController(
+            $this->makeManager([], $repository),
+            $this->makeRequest(['pageno' => '99999999999999999999'])
+        );
+
+        $controller->listAction([]);
+
+        self::assertIsInt($repository->findByCalls[0]['offset']);
     }
 }
