@@ -44,6 +44,10 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
     /**
      * Default List action
      *
+     * Security contract: $attributes are raw shortcode attributes, controlled by any user able to
+     * edit a post (Contributors included). Views receive them unescaped as $attributes and must
+     * escape every output (esc_html, esc_attr, esc_url) and never use them to build paths or queries.
+     *
      * @param array $attributes
      *
      * @return string
@@ -139,6 +143,10 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
 
     /**
      * Default Detail View
+     *
+     * Security contract: $attributes are raw shortcode attributes, controlled by any user able to
+     * edit a post (Contributors included). Views receive the resolved $post unescaped and must
+     * escape every output (esc_html, esc_attr, esc_url) and never use $attributes to build paths or queries.
      *
      * @param array $attributes
      *
