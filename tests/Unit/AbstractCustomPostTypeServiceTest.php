@@ -189,6 +189,19 @@ final class AbstractCustomPostTypeServiceTest extends TestCase
         $this->assertSame('Invalid post type', $response->getError()?->getMessage());
     }
 
+    // --- D6: the original WP_Error was dropped on the way to the exception ---------------------
+
+    public function testRegisterCustomPostTypeKeepsTheOriginalWpErrorOnTheException(): void
+    {
+        $wpError = new WP_Error('invalid', 'Invalid post type');
+        $GLOBALS['wwp_test_register_post_type_return'] = $wpError;
+
+        $service = new TestableCustomPostTypeService();
+        $response = $service->registerCustomPostType(new StubCustomPostType('bad', []));
+
+        $this->assertSame($wpError, $response->getError()?->getWpError());
+    }
+
     public function testRegisterCustomPostTypeRegistersAdditionalRewriteRules(): void
     {
         $service = new TestableCustomPostTypeService();

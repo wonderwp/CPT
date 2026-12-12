@@ -3,6 +3,7 @@
 namespace WonderWp\Component\CPT\Service;
 
 use WonderWp\Component\CPT\Definition\CustomPostTypeInterface;
+use WonderWp\Component\CPT\Exception\CustomPostTypeRegistrationException;
 use WonderWp\Component\CPT\Response\CustomPostTypeRegistrationResponseInterface;
 use WonderWp\Component\PluginSkeleton\Service\RegistrableInterface;
 
@@ -38,19 +39,19 @@ interface CustomPostTypeServiceInterface extends RegistrableInterface
     public function setCustomPostTypes(array $customPostTypes): static;
 
     /**
-     * Register all custom post types
+     * Register all custom post types. Registration errors are not thrown: they are reported in
+     * each CustomPostTypeRegistrationResponseInterface's error (see getMsgKey()/getError()).
      *
      * @return CustomPostTypeRegistrationResponseInterface[]
-     * @throws CustomPostTypeRegistrationException
      */
     public function registerCustomPostTypes(): array;
 
     /**
-     * Register a custom post type
+     * Register a custom post type. A registration error (including CustomPostTypeRegistrationException)
+     * is not thrown: it is reported in the returned response's error (see getMsgKey()/getError()).
      *
      * @param CustomPostTypeInterface $customPostType
      * @return CustomPostTypeRegistrationResponseInterface
-     * @throws CustomPostTypeRegistrationException
      */
     public function registerCustomPostType(CustomPostTypeInterface $customPostType): CustomPostTypeRegistrationResponseInterface;
 }

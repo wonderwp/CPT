@@ -96,7 +96,9 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
             if ($wpRes instanceof \WP_Error) {
                 $wpCode = $wpRes->get_error_code();
                 $exceptionCode = is_numeric($wpCode) ? (int) $wpCode : 500;
-                throw new CustomPostTypeRegistrationException($wpRes->get_error_message(), $exceptionCode);
+                $exception = new CustomPostTypeRegistrationException($wpRes->get_error_message(), $exceptionCode);
+                $exception->setWpError($wpRes);
+                throw $exception;
             } else {
                 $response = new CustomPostTypeRegistrationResponse(200, CustomPostTypeRegistrationResponseInterface::SUCCESS);
                 $response->setWpRegistrationResult($wpRes);
