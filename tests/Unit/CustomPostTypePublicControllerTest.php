@@ -170,4 +170,60 @@ final class CustomPostTypePublicControllerTest extends TestCase
 
         self::assertSame('cards/compact', $controller->renderViewCalls[0]['view']);
     }
+
+    // --- CPT-002: detailAction() renders any post designated by the "post" attribute (IDOR) -----
+
+    protected function setUp(): void
+    {
+        $GLOBALS['wwp_test_posts']            = [];
+        $GLOBALS['wwp_test_current_user_caps'] = [];
+    }
+
+    public function testDetailActionHidesUnreadableDraftFromAnonymousVisitor(): void
+    {
+        $GLOBALS['wwp_test_posts'][123] = new \WP_Post(123, 'draft');
+
+        $controller = new SpyCustomPostTypePublicController(new SpyManager(), $this->makeRequest());
+
+        $result = $controller->detailAction(['post' => '123']);
+
+        self::assertSame('', $result);
+        self::assertSame([], $controller->renderViewCalls);
+    }
+
+    public function testDetailActionHidesPasswordProtectedPost(): void
+    {
+        $GLOBALS['wwp_test_posts'][5] = new \WP_Post(5, 'publish', 'secret');
+
+        $controller = new SpyCustomPostTypePublicController(new SpyManager(), $this->makeRequest());
+
+        $result = $controller->detailAction(['post' => '5']);
+
+        self::assertSame('', $result);
+        self::assertSame([], $controller->renderViewCalls);
+    }
+
+    public function testDetailActionRendersPubliclyViewablePost(): void
+    {
+        $post                          = new \WP_Post(7, 'publish');
+        $GLOBALS['wwp_test_posts'][7] = $post;
+
+        $controller = new SpyCustomPostTypePublicController(new SpyManager(), $this->makeRequest());
+
+        $controller->detailAction(['post' => '7']);
+
+        self::assertSame($post, $controller->renderViewCalls[0]['params']['post']);
+    }
+
+    public function testDetailActionLetsAuthorPreviewTheirOwnDraft(): void
+    {
+        $GLOBALS['wwp_test_posts'][9]            = new \WP_Post(9, 'draft');
+        $GLOBALS['wwp_test_current_user_caps']   = ['read_post'];
+
+        $controller = new SpyCustomPostTypePublicController(new SpyManager(), $this->makeRequest());
+
+        $controller->detailAction(['post' => '9']);
+
+        self::assertSame(9, $controller->renderViewCalls[0]['params']['post']->ID);
+    }
 }

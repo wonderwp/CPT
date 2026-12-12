@@ -93,7 +93,11 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
     public function detailAction(array $attributes)
     {
         if (!empty($attributes['post'])) {
-            $post = get_post($attributes['post']);
+            $postId = absint($attributes['post']);
+            $post   = $postId > 0 ? get_post($postId) : null;
+            if (!$post instanceof \WP_Post || !$this->canDisplayPost($post)) {
+                return '';
+            }
         } else {
             global $post;
         }
@@ -105,6 +109,22 @@ class CustomPostTypePublicController extends AbstractPluginFrontendController
         ];
 
         return $this->renderView($view, $viewParams);
+    }
+
+    /**
+     * A post designated by a shortcode attribute (i.e. by any user able to edit a post) is only
+     * rendered when the current visitor could read it on the front end.
+     */
+    protected function canDisplayPost(\WP_Post $post): bool
+    {
+        if (post_password_required($post)) {
+            return false;
+        }
+        if (is_post_publicly_viewable($post)) {
+            return true;
+        }
+
+        return current_user_can('read_post', $post->ID);
     }
 
     /**

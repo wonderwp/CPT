@@ -34,6 +34,86 @@ namespace {
         }
     }
 
+    if (!class_exists('WP_Post', false)) {
+        class WP_Post
+        {
+            public function __construct(
+                public int $ID = 0,
+                public string $post_status = 'publish',
+                public string $post_password = '',
+                public string $post_type = 'post'
+            ) {
+            }
+        }
+    }
+
+    if (!function_exists('get_post')) {
+        function get_post($post = null): ?WP_Post
+        {
+            if ($post instanceof WP_Post) {
+                return $post;
+            }
+
+            $id = (int) $post;
+
+            return $GLOBALS['wwp_test_posts'][$id] ?? null;
+        }
+    }
+
+    if (!function_exists('absint')) {
+        function absint($value): int
+        {
+            return abs((int) $value);
+        }
+    }
+
+    if (!function_exists('is_post_publicly_viewable')) {
+        function is_post_publicly_viewable($post): bool
+        {
+            $post = get_post($post);
+
+            return $post instanceof WP_Post && $post->post_status === 'publish';
+        }
+    }
+
+    if (!function_exists('post_password_required')) {
+        function post_password_required($post = null): bool
+        {
+            $post = get_post($post);
+
+            return $post instanceof WP_Post && $post->post_password !== '';
+        }
+    }
+
+    if (!function_exists('current_user_can')) {
+        function current_user_can(string $capability, mixed $objectId = null): bool
+        {
+            return in_array($capability, $GLOBALS['wwp_test_current_user_caps'] ?? [], true);
+        }
+    }
+
+    if (!function_exists('is_post_type_viewable')) {
+        function is_post_type_viewable($postType): bool
+        {
+            return in_array($postType, $GLOBALS['wwp_test_viewable_post_types'] ?? [], true);
+        }
+    }
+
+    if (!function_exists('get_post_stati')) {
+        function get_post_stati(array $args = []): array
+        {
+            $all = $GLOBALS['wwp_test_post_stati'] ?? ['publish' => 'publish'];
+
+            if (empty($args)) {
+                return $all;
+            }
+
+            $public = $GLOBALS['wwp_test_public_post_stati'] ?? ['publish' => 'publish'];
+
+            return ($args['public'] ?? null) === true ? $public : $all;
+        }
+    }
+
     if (!function_exists('add_action')) {
         function add_action($hook, $callback, $priority = 10, $accepted_args = 1): bool
         {
