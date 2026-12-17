@@ -35,6 +35,11 @@ trait HasLabels
             E_USER_DEPRECATED
         );
 
+        // Delegate, don't duplicate: provideLabels() is the one method a using class overrides to
+        // define its labels. A caller still invoking the old withLabels() name must see that same
+        // override, not a second, separately-maintained implementation that could drift from it.
+        // (It also drops this method's previous body, which reset static::$labels to [] before
+        // returning it — a bug on its own, not something to keep for compatibility.)
         return static::provideLabels();
     }
 }
