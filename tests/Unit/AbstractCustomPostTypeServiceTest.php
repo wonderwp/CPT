@@ -51,6 +51,37 @@ final class AbstractCustomPostTypeServiceTest extends TestCase
         );
     }
 
+    // --- computeAdditionalSlugsRewriteRules()'s per-slug body, extracted for readability -------
+
+    public function testBuildRewriteRulesForSlugSanitizesAndQuotesTheSlug(): void
+    {
+        $service = new TestableCustomPostTypeService();
+        $cpt = new StubCustomPostType('book', []);
+
+        $rules = $service->exposeBuildRewriteRulesForSlug('a.b+c', $cpt, [], '');
+
+        $this->assertArrayHasKey('a\-b\-c/([^/]+)/page/?([0-9]{1,})/?$', $rules);
+        $this->assertSame(
+            'index.php?book=$matches[1]&paged=$matches[2]',
+            $rules['a\-b\-c/([^/]+)/page/?([0-9]{1,})/?$']
+        );
+        $this->assertArrayHasKey('a\-b\-c/([^/]+)(?:/([0-9]+))?/?$', $rules);
+        $this->assertSame(
+            'index.php?book=$matches[1]&page=$matches[2]',
+            $rules['a\-b\-c/([^/]+)(?:/([0-9]+))?/?$']
+        );
+    }
+
+    public function testBuildRewriteRulesForSlugAddsTheNegativeLookaheadWhenTheSlugIsAnArchiveSlug(): void
+    {
+        $service = new TestableCustomPostTypeService();
+        $cpt = new StubCustomPostType('event', []);
+
+        $rules = $service->exposeBuildRewriteRulesForSlug('events', $cpt, ['events'], 'page(?:/|$)|feed(?:/|$)');
+
+        $this->assertArrayHasKey('events/(?!page(?:/|$)|feed(?:/|$))([^/]+)(?:/([0-9]+))?/?$', $rules);
+    }
+
     public function testComputeAdditionalSlugsRewriteRulesUsesNegativeLookaheadForArchiveSlug(): void
     {
         $service = new TestableCustomPostTypeService();
@@ -312,6 +343,15 @@ final class TestableCustomPostTypeService extends AbstractCustomPostTypeService
     public function exposeResolveDiscoveryPaths(array $discoveryPaths = []): array
     {
         return $this->resolveDiscoveryPaths($discoveryPaths);
+    }
+
+    public function exposeBuildRewriteRulesForSlug(
+        string $slug,
+        CustomPostTypeInterface $customPostType,
+        array $archiveSlugs,
+        string $reservedSlugPattern
+    ): array {
+        return $this->buildRewriteRulesForSlug($slug, $customPostType, $archiveSlugs, $reservedSlugPattern);
     }
 }
 

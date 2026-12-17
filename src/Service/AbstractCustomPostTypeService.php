@@ -159,17 +159,36 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
         $rules = [];
 
         foreach ($rewriteSlugs as $slug) {
-            $quotedSlug = preg_quote(sanitize_title($slug), '#');
-
-            $rules[$quotedSlug . '/([^/]+)/page/?([0-9]{1,})/?$'] = 'index.php?' . $customPostType->getKey() . '=$matches[1]&paged=$matches[2]';
-
-            $singlePostPattern = $quotedSlug . '/([^/]+)(?:/([0-9]+))?/?$';
-            if ($this->isArchiveRewriteSlug($slug, $archiveSlugs)) {
-                $singlePostPattern = $quotedSlug . '/(?!' . $reservedSlugPattern . ')([^/]+)(?:/([0-9]+))?/?$';
-            }
-
-            $rules[$singlePostPattern] = 'index.php?' . $customPostType->getKey() . '=$matches[1]&page=$matches[2]';
+            $rules += $this->buildRewriteRulesForSlug($slug, $customPostType, $archiveSlugs, $reservedSlugPattern);
         }
+
+        return $rules;
+    }
+
+    /**
+     * Build the paginated-archive and single-post rewrite rules for one extra slug.
+     *
+     * @param string[] $archiveSlugs
+     */
+    protected function buildRewriteRulesForSlug(
+        string $slug,
+        CustomPostTypeInterface $customPostType,
+        array $archiveSlugs,
+        string $reservedSlugPattern
+    ): array {
+        $quotedSlug = preg_quote(sanitize_title($slug), '#');
+        $key = $customPostType->getKey();
+
+        $rules = [
+            $quotedSlug . '/([^/]+)/page/?([0-9]{1,})/?$' => 'index.php?' . $key . '=$matches[1]&paged=$matches[2]',
+        ];
+
+        $singlePostPattern = $quotedSlug . '/([^/]+)(?:/([0-9]+))?/?$';
+        if ($this->isArchiveRewriteSlug($slug, $archiveSlugs)) {
+            $singlePostPattern = $quotedSlug . '/(?!' . $reservedSlugPattern . ')([^/]+)(?:/([0-9]+))?/?$';
+        }
+
+        $rules[$singlePostPattern] = 'index.php?' . $key . '=$matches[1]&page=$matches[2]';
 
         return $rules;
     }
