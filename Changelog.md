@@ -11,7 +11,7 @@
 - Documented the public controller's views security contract: shortcode attributes and posts are untrusted, unescaped input.
 - `init.php` and the test scripts under `tests/` no longer execute when requested directly over HTTP or outside the CLI (CPT-007).
 - Declared `wonderwp/plugin-skeleton`, `wonderwp/repository`, `wonderwp/http-foundation`, `wonderwp/dependency-injection`, `wonderwp/form` and `wonderwp/functions` as dependencies: the package previously only installed correctly alongside the full framework (D5, CPT-008).
-- Pinned the CI workflow's third-party actions to a commit SHA and added a read-only `permissions` block (CPT-008).
+- Added a read-only `permissions` block to the CI workflow; its third-party actions stay referenced by major-version tag (`@v4`, `@v2`), the framework's standard trade-off between stability and getting an action's own security and bug fixes (CPT-008).
 - Fixed the archive rewrite-rules patch so every plugin's custom post types benefit from it, not just the first one registered; it now also covers `has_archive === true` without a custom slug, and sanitizes slugs with special characters before building the rewrite regex (D2).
 - `HasLabels` now provides `provideLabels()` on its own, so a class can use the trait without writing that method itself; the old `withLabels()` name is kept as a deprecated alias (D3).
 - `CustomPostTypeRegistrationException` now keeps the original `WP_Error` (`getWpError()`); `CustomPostTypeServiceInterface` no longer documents a `@throws` that never happens (D6).
