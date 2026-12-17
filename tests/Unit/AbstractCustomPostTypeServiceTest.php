@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace WonderWp\Component\CPT\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
 use WonderWp\Component\CPT\Definition\CustomPostTypeInterface;
 use WonderWp\Component\CPT\Response\CustomPostTypeRegistrationResponseInterface;
 use WonderWp\Component\CPT\Service\AbstractCustomPostTypeService;
@@ -21,10 +20,6 @@ final class AbstractCustomPostTypeServiceTest extends TestCase
         $GLOBALS['wwp_test_rewrite_rules'] = [];
         $GLOBALS['wwp_test_register_post_type_calls'] = [];
         unset($GLOBALS['wwp_test_register_post_type_return']);
-
-        $reflection = new ReflectionClass(AbstractCustomPostTypeService::class);
-        $property = $reflection->getProperty('rewriteRulesPatchFiltersRegistered');
-        $property->setValue(null, []);
     }
 
     public function testComputeAdditionalSlugsRewriteRulesReturnsEmptyWhenNoSlugs(): void
@@ -54,6 +49,37 @@ final class AbstractCustomPostTypeServiceTest extends TestCase
             'index.php?book=$matches[1]&page=$matches[2]',
             $rules['livres/([^/]+)(?:/([0-9]+))?/?$']
         );
+    }
+
+    // --- computeAdditionalSlugsRewriteRules()'s per-slug body, extracted for readability -------
+
+    public function testBuildRewriteRulesForSlugSanitizesAndQuotesTheSlug(): void
+    {
+        $service = new TestableCustomPostTypeService();
+        $cpt = new StubCustomPostType('book', []);
+
+        $rules = $service->exposeBuildRewriteRulesForSlug('a.b+c', $cpt, [], '');
+
+        $this->assertArrayHasKey('a\-b\-c/([^/]+)/page/?([0-9]{1,})/?$', $rules);
+        $this->assertSame(
+            'index.php?book=$matches[1]&paged=$matches[2]',
+            $rules['a\-b\-c/([^/]+)/page/?([0-9]{1,})/?$']
+        );
+        $this->assertArrayHasKey('a\-b\-c/([^/]+)(?:/([0-9]+))?/?$', $rules);
+        $this->assertSame(
+            'index.php?book=$matches[1]&page=$matches[2]',
+            $rules['a\-b\-c/([^/]+)(?:/([0-9]+))?/?$']
+        );
+    }
+
+    public function testBuildRewriteRulesForSlugAddsTheNegativeLookaheadWhenTheSlugIsAnArchiveSlug(): void
+    {
+        $service = new TestableCustomPostTypeService();
+        $cpt = new StubCustomPostType('event', []);
+
+        $rules = $service->exposeBuildRewriteRulesForSlug('events', $cpt, ['events'], 'page(?:/|$)|feed(?:/|$)');
+
+        $this->assertArrayHasKey('events/(?!page(?:/|$)|feed(?:/|$))([^/]+)(?:/([0-9]+))?/?$', $rules);
     }
 
     public function testComputeAdditionalSlugsRewriteRulesUsesNegativeLookaheadForArchiveSlug(): void
@@ -86,7 +112,9 @@ final class AbstractCustomPostTypeServiceTest extends TestCase
 
         $rules = $service->exposeComputeAdditionalSlugsRewriteRules($cpt);
 
-        $this->assertArrayHasKey('filtered-slug/([^/]+)(?:/([0-9]+))?/?$', $rules);
+        // preg_quote() escapes "-" (one of its default special characters) even though it is
+        // harmless in a regex outside a character class.
+        $this->assertArrayHasKey('filtered\-slug/([^/]+)(?:/([0-9]+))?/?$', $rules);
     }
 
     public function testPatchSinglePostRewriteRulesForPostTypeAddsLookaheadForArchiveSlug(): void
@@ -192,6 +220,19 @@ final class AbstractCustomPostTypeServiceTest extends TestCase
         $this->assertSame('Invalid post type', $response->getError()?->getMessage());
     }
 
+    // --- D6: the original WP_Error was dropped on the way to the exception ---------------------
+
+    public function testRegisterCustomPostTypeKeepsTheOriginalWpErrorOnTheException(): void
+    {
+        $wpError = new WP_Error('invalid', 'Invalid post type');
+        $GLOBALS['wwp_test_register_post_type_return'] = $wpError;
+
+        $service = new TestableCustomPostTypeService();
+        $response = $service->registerCustomPostType(new StubCustomPostType('bad', []));
+
+        $this->assertSame($wpError, $response->getError()?->getWpError());
+    }
+
     public function testRegisterCustomPostTypeRegistersAdditionalRewriteRules(): void
     {
         $service = new TestableCustomPostTypeService();
@@ -217,6 +258,65 @@ final class AbstractCustomPostTypeServiceTest extends TestCase
         $this->assertCount(1, $GLOBALS['wwp_test_filters']['rewrite_rules_array'] ?? []);
         $this->assertCount(2, $GLOBALS['wwp_test_register_post_type_calls']);
     }
+
+    // --- D2: the rewrite rules patch only ever reached the first service instance --------------
+
+    public function testRegisterRewriteRulesPatchFilterRegistersForEachServiceInstance(): void
+    {
+        $firstService = new TestableCustomPostTypeService();
+        $firstService->addCustomPostType(new StubCustomPostType('a', ['public' => true]));
+        $firstService->registerCustomPostTypes();
+
+        $secondService = new TestableCustomPostTypeService();
+        $secondService->addCustomPostType(new StubCustomPostType('b', ['public' => true]));
+        $secondService->registerCustomPostTypes();
+
+        $this->assertCount(2, $GLOBALS['wwp_test_filters']['rewrite_rules_array'] ?? []);
+    }
+
+    // --- D2: has_archive === true without a custom rewrite.slug was not covered ----------------
+
+    public function testGetArchiveRewriteSlugsFallsBackToThePostTypeKeyWhenHasArchiveHasNoCustomSlug(): void
+    {
+        $service = new TestableCustomPostTypeService();
+        $cpt = new StubCustomPostType('event', ['has_archive' => true]);
+
+        $slugs = $service->exposeGetArchiveRewriteSlugs($cpt->getArgs(), $cpt);
+
+        $this->assertSame(['event'], $slugs);
+    }
+
+    // --- D2: additional slugs were interpolated into the rewrite regex unsanitized -------------
+
+    public function testComputeAdditionalSlugsRewriteRulesSanitizesSlugsWithSpecialCharacters(): void
+    {
+        $service = new TestableCustomPostTypeService();
+        $cpt = new StubCustomPostType('book', [
+            'rewrite' => ['slugs' => ['a.b+c']],
+        ]);
+
+        $rules = $service->exposeComputeAdditionalSlugsRewriteRules($cpt);
+
+        $this->assertArrayHasKey('a\-b\-c/([^/]+)(?:/([0-9]+))?/?$', $rules);
+        foreach (array_keys($rules) as $pattern) {
+            $this->assertStringNotContainsString('a.b+c', $pattern);
+        }
+    }
+
+    // --- D4 (constat 8): resolveDiscoveryPaths() used to read $this->manager with no guard -----
+
+    public function testResolveDiscoveryPathsThrowsAnExplicitExceptionWhenNoManagerIsSet(): void
+    {
+        $service = new TestableCustomPostTypeService();
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(
+            'CustomPostTypeService requires a manager to discover its post types. '
+            . 'Call setManager() before autoload(), or register the service on "wwp.abstract_manager.run" as init.php does.'
+        );
+
+        $service->exposeResolveDiscoveryPaths();
+    }
 }
 
 final class TestableCustomPostTypeService extends AbstractCustomPostTypeService
@@ -233,6 +333,25 @@ final class TestableCustomPostTypeService extends AbstractCustomPostTypeService
     public function exposePatchSinglePostRewriteRulesForPostType(array $rules, CustomPostTypeInterface $customPostType): array
     {
         return $this->patchSinglePostRewriteRulesForPostType($rules, $customPostType);
+    }
+
+    public function exposeGetArchiveRewriteSlugs(array $cptOpts, CustomPostTypeInterface $customPostType): array
+    {
+        return $this->getArchiveRewriteSlugs($cptOpts, $customPostType);
+    }
+
+    public function exposeResolveDiscoveryPaths(array $discoveryPaths = []): array
+    {
+        return $this->resolveDiscoveryPaths($discoveryPaths);
+    }
+
+    public function exposeBuildRewriteRulesForSlug(
+        string $slug,
+        CustomPostTypeInterface $customPostType,
+        array $archiveSlugs,
+        string $reservedSlugPattern
+    ): array {
+        return $this->buildRewriteRulesForSlug($slug, $customPostType, $archiveSlugs, $reservedSlugPattern);
     }
 }
 

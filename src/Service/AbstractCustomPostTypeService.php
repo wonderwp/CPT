@@ -19,8 +19,7 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
     /** @var CustomPostTypeInterface[] */
     protected $customPostTypes = [];
 
-    /** @var array<class-string, bool> */
-    private static array $rewriteRulesPatchFiltersRegistered = [];
+    private bool $rewriteRulesPatchFilterRegistered = false;
 
     //========================================================================================================//
     // Getters and Setters
@@ -97,7 +96,9 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
             if ($wpRes instanceof \WP_Error) {
                 $wpCode = $wpRes->get_error_code();
                 $exceptionCode = is_numeric($wpCode) ? (int) $wpCode : 500;
-                throw new CustomPostTypeRegistrationException($wpRes->get_error_message(), $exceptionCode);
+                $exception = new CustomPostTypeRegistrationException($wpRes->get_error_message(), $exceptionCode);
+                $exception->setWpError($wpRes);
+                throw $exception;
             } else {
                 $response = new CustomPostTypeRegistrationResponse(200, CustomPostTypeRegistrationResponseInterface::SUCCESS);
                 $response->setWpRegistrationResult($wpRes);
@@ -113,14 +114,12 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
 
     protected function registerRewriteRulesPatchFilter(): void
     {
-        $serviceClass = static::class;
-
-        if (!empty(self::$rewriteRulesPatchFiltersRegistered[$serviceClass])) {
+        if ($this->rewriteRulesPatchFilterRegistered) {
             return;
         }
 
         add_filter('rewrite_rules_array', [$this, 'patchRewriteRulesArray']);
-        self::$rewriteRulesPatchFiltersRegistered[$serviceClass] = true;
+        $this->rewriteRulesPatchFilterRegistered = true;
     }
 
     public function patchRewriteRulesArray(array $rules): array
@@ -160,15 +159,36 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
         $rules = [];
 
         foreach ($rewriteSlugs as $slug) {
-            $rules[$slug . '/([^/]+)/page/?([0-9]{1,})/?$'] = 'index.php?' . $customPostType->getKey() . '=$matches[1]&paged=$matches[2]';
-
-            $singlePostPattern = $slug . '/([^/]+)(?:/([0-9]+))?/?$';
-            if ($this->isArchiveRewriteSlug($slug, $archiveSlugs)) {
-                $singlePostPattern = $slug . '/(?!' . $reservedSlugPattern . ')([^/]+)(?:/([0-9]+))?/?$';
-            }
-
-            $rules[$singlePostPattern] = 'index.php?' . $customPostType->getKey() . '=$matches[1]&page=$matches[2]';
+            $rules += $this->buildRewriteRulesForSlug($slug, $customPostType, $archiveSlugs, $reservedSlugPattern);
         }
+
+        return $rules;
+    }
+
+    /**
+     * Build the paginated-archive and single-post rewrite rules for one extra slug.
+     *
+     * @param string[] $archiveSlugs
+     */
+    protected function buildRewriteRulesForSlug(
+        string $slug,
+        CustomPostTypeInterface $customPostType,
+        array $archiveSlugs,
+        string $reservedSlugPattern
+    ): array {
+        $quotedSlug = preg_quote(sanitize_title($slug), '#');
+        $key = $customPostType->getKey();
+
+        $rules = [
+            $quotedSlug . '/([^/]+)/page/?([0-9]{1,})/?$' => 'index.php?' . $key . '=$matches[1]&paged=$matches[2]',
+        ];
+
+        $singlePostPattern = $quotedSlug . '/([^/]+)(?:/([0-9]+))?/?$';
+        if ($this->isArchiveRewriteSlug($slug, $archiveSlugs)) {
+            $singlePostPattern = $quotedSlug . '/(?!' . $reservedSlugPattern . ')([^/]+)(?:/([0-9]+))?/?$';
+        }
+
+        $rules[$singlePostPattern] = 'index.php?' . $key . '=$matches[1]&page=$matches[2]';
 
         return $rules;
     }
@@ -267,6 +287,12 @@ abstract class AbstractCustomPostTypeService extends AbstractService implements 
 
             if (!empty($cptOpts['rewrite']['slug'])) {
                 $slugs[] = sanitize_title($cptOpts['rewrite']['slug']);
+            }
+
+            if (empty($slugs)) {
+                // has_archive === true with no custom slug: WordPress itself defaults the
+                // archive slug to the post type key.
+                $slugs[] = sanitize_title($customPostType->getKey());
             }
         }
 

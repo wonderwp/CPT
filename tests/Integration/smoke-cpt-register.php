@@ -11,6 +11,10 @@
 use WonderWp\Component\CPT\Definition\AbstractCustomPostType;
 use WonderWp\Component\CPT\Service\CustomPostTypeService;
 
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+
 if (!defined('ABSPATH')) {
     fwrite(STDERR, "WordPress is not loaded. Run via WP-CLI from a project that requires wonderwp/customposttype.\n");
     exit(1);

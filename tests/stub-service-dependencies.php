@@ -51,6 +51,8 @@ namespace WonderWp\Component\Service {
     if (!interface_exists(ServiceInterface::class, false)) {
         interface ServiceInterface
         {
+            const FILTER_SERVICE_NAME     = 'filter';
+            const REPOSITORY_SERVICE_NAME = 'repository';
         }
     }
 

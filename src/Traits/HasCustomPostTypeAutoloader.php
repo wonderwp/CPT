@@ -2,6 +2,8 @@
 
 namespace WonderWp\Component\CPT\Traits;
 
+use WonderWp\Component\PluginSkeleton\ManagerInterface;
+
 trait HasCustomPostTypeAutoloader
 {
     /**
@@ -12,6 +14,12 @@ trait HasCustomPostTypeAutoloader
      */
     protected function resolveDiscoveryPaths(array $discoveryPaths): array
     {
+        if (!$this->manager instanceof ManagerInterface) {
+            throw new \LogicException(
+                'CustomPostTypeService requires a manager to discover its post types. Call setManager() before autoload(), or register the service on "wwp.abstract_manager.run" as init.php does.'
+            );
+        }
+
         $discoveryPathsRoots = $this->manager->getConfig('discoveryPathsRoots', [
             'post-types' => rtrim($this->manager->getConfig('path.root') ?? '', DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'includes' . DIRECTORY_SEPARATOR,
         ]);

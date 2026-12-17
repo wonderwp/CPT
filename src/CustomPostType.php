@@ -11,7 +11,7 @@ use WonderWp\Component\HttpFoundation\Result;
 use function WonderWp\Functions\array_merge_recursive_distinct;
 
 /**
- * @deprecated Use \WonderWp\Component\CPT\Definition\CustomPostType instead
+ * @deprecated Use \WonderWp\Component\CPT\Definition\AbstractCustomPostType instead
  */
 class CustomPostType extends AbstractCustomPostType
 {
@@ -116,11 +116,15 @@ class CustomPostType extends AbstractCustomPostType
     }
 
     /**
-     * @deprecated CustomPostTypes should not register themselves. Use a CustomPostTypeService instead.
+     * @deprecated This legacy registration API no longer registers anything: it used to only emit
+     * a silent deprecation notice, which meant a site upgrading without migrating lost this post
+     * type with no error at all. It now fails loudly instead. See 99_Upgrading.md.
      */
     public function register()
     {
-        trigger_error('Method ' . __METHOD__ . ' is deprecated. CustomPostTypes should not register themselves. Use a CustomPostTypeService instead.', E_USER_DEPRECATED);
+        throw new \LogicException(
+            'CustomPostType::register() is no longer supported: it would not register anything. Migrate to a CPT Definition — see 99_Upgrading.md.'
+        );
     }
 
 

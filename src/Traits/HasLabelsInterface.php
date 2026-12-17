@@ -23,7 +23,7 @@ interface HasLabelsInterface
 
     /**
      * Use this method to define the labels for the post type (by filling static::$labels).
-     * @return void
+     * @return array
      */
     public static function provideLabels(): array;
 }
